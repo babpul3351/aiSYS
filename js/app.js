@@ -1,42 +1,29 @@
-// 4단계 연결 테스트: 카카오맵, Firebase, 고캠핑 API가 모두 작동하는지 확인합니다.
-import { KAKAO_JS_KEY, GOCAMPING_KEY, FIREBASE_VERSION } from "./config.js";
+// 앱 진입점: 카카오맵 + 로그인 상태 + 캠핑장 목록
+import { KAKAO_JS_KEY } from "./config.js";
 import { fetchBasedList } from "./api.js";
 
-function setStatus(id, ok, text) {
-  const el = document.getElementById(id);
-  el.className = ok ? "ok" : "fail";
-  el.textContent = text;
-}
+let map = null;
+let currentUser = null;
 
-function isPlaceholder(value) {
-  return typeof value !== "string" || value.startsWith("여기에");
+function setMessage(text, isError = false) {
+  const el = document.getElementById("message");
+  el.textContent = text;
+  el.classList.toggle("error", isError);
 }
 
 // 카카오맵 SDK를 config.js의 키로 불러옵니다.
 function loadKakao() {
   return new Promise((resolve, reject) => {
-    if (isPlaceholder(KAKAO_JS_KEY)) {
-      reject(new Error("config.js에 JavaScript 키를 넣어 주세요"));
-      return;
-    }
     const script = document.createElement("script");
     script.src = `https://dapi.kakao.com/v2/maps/sdk.js?appkey=${KAKAO_JS_KEY}&autoload=false`;
     script.onload = () => window.kakao.maps.load(resolve);
     script.onerror = () =>
-      reject(new Error("SDK 로드 실패 (키 또는 JavaScript SDK 도메인 등록 확인)"));
+      reject(new Error("카카오맵을 불러오지 못했습니다 (키 또는 JavaScript SDK 도메인 등록 확인)"));
     document.head.appendChild(script);
   });
 }
 
-async function checkFirebase() {
-  if (isPlaceholder(FIREBASE_VERSION)) {
-    throw new Error("config.js에 FIREBASE_VERSION을 넣어 주세요");
-  }
-  const { app } = await import("./firebase.js");
-  return app.options.projectId;
-}
-
-function renderCamps(map, items) {
+function renderCamps(items) {
   const list = document.getElementById("list");
   list.innerHTML = "";
 
@@ -80,41 +67,40 @@ function renderCamps(map, items) {
   }
 }
 
+// 로그인 상태가 바뀔 때마다 호출됩니다. (8~9단계에서 찜, 일정 불러오기를 여기에 연결)
+function handleUserChange(user) {
+  currentUser = user;
+}
+
 async function main() {
-  // 1) 카카오맵
-  let map = null;
+  // 1) 로그인 기능 (Firebase가 실패해도 지도는 뜨도록 분리)
+  try {
+    const { initAuth } = await import("./auth.js");
+    initAuth(handleUserChange);
+  } catch (err) {
+    console.error(err);
+    document.getElementById("btn-open-auth").disabled = true;
+    setMessage("로그인 기능을 불러오지 못했습니다. config.js의 Firebase 설정을 확인해 주세요.", true);
+  }
+
+  // 2) 지도
   try {
     await loadKakao();
     map = new kakao.maps.Map(document.getElementById("map"), {
       center: new kakao.maps.LatLng(36.5, 127.8),
       level: 13,
     });
-    setStatus("st-kakao", true, "카카오맵: 정상");
   } catch (err) {
-    setStatus("st-kakao", false, `카카오맵: ${err.message}`);
+    setMessage(err.message, true);
+    return;
   }
 
-  // 2) Firebase
+  // 3) 캠핑장 (6단계에서 내 주변 검색으로 교체 예정, 지금은 5건만)
   try {
-    const projectId = await checkFirebase();
-    setStatus("st-firebase", true, `Firebase: 정상 (${projectId})`);
+    const { items } = await fetchBasedList({ numOfRows: "5" });
+    renderCamps(items);
   } catch (err) {
-    setStatus("st-firebase", false, `Firebase: ${err.message}`);
-  }
-
-  // 3) 고캠핑 API (트래픽 절약을 위해 5건만)
-  try {
-    if (isPlaceholder(GOCAMPING_KEY)) {
-      throw new Error("config.js에 인증키를 넣어 주세요");
-    }
-    const { items, totalCount } = await fetchBasedList({ numOfRows: "5" });
-    setStatus("st-api", true, `고캠핑 API: 정상 (전체 ${totalCount}건 중 ${items.length}건 표시)`);
-    if (map) {
-      renderCamps(map, items);
-    }
-  } catch (err) {
-    // fetch 자체가 실패하면 브라우저 콘솔에 CORS 오류가 있는지 확인해야 합니다.
-    setStatus("st-api", false, `고캠핑 API: ${err.message}`);
+    setMessage(`캠핑장 정보를 불러오지 못했습니다: ${err.message}`, true);
   }
 }
 
