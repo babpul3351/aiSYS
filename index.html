@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>캠핑메이트</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar">
+    <h1>캠핑메이트</h1>
+    <span class="badge">4단계 연결 테스트</span>
+  </header>
+
+  <main class="layout">
+    <section class="panel">
+      <h2>연결 상태</h2>
+      <ul class="status">
+        <li id="st-kakao" class="pending">카카오맵: 확인 중</li>
+        <li id="st-firebase" class="pending">Firebase: 확인 중</li>
+        <li id="st-api" class="pending">고캠핑 API: 확인 중</li>
+      </ul>
+
+      <h2>불러온 캠핑장</h2>
+      <ul id="list" class="list"></ul>
+    </section>
+
+    <div id="map" class="map"></div>
+  </main>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
